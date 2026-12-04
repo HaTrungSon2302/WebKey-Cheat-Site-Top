@@ -11,6 +11,9 @@ interface SiteTopApiResponse {
 export async function createSiteTopLink(targetUrl: string, apiToken: string): Promise<SiteTopResult> {
   const endpoint = `https://sitetop.net/api?url=${encodeURIComponent(targetUrl)}`;
 
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 15_000);
+
   try {
     const response = await fetch(endpoint, {
       method: "GET",
@@ -18,7 +21,7 @@ export async function createSiteTopLink(targetUrl: string, apiToken: string): Pr
         Authorization: `Bearer ${apiToken}`,
         Accept: "application/json",
       },
-      signal: AbortSignal.timeout(15_000),
+      signal: controller.signal,
     });
 
     if (!response.ok) {
@@ -46,5 +49,7 @@ export async function createSiteTopLink(targetUrl: string, apiToken: string): Pr
       ok: false,
       message: `Lỗi kết nối tới SiteTop: ${message}`,
     };
+  } finally {
+    clearTimeout(timeoutId);
   }
 }

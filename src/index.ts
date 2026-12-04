@@ -360,7 +360,7 @@ export async function handleRequest(request: Request, env: AppEnv): Promise<Resp
       }
 
       // Home page (fixed stats mode: does not auto-modify stats)
-      if (pathname === "/" && request.method === "GET") {
+      if ((pathname === "/" || pathname === "/api/index") && request.method === "GET") {
         const [activeKey, stats] = await Promise.all([
           readActiveKey(request, signingSecret),
           getStats(statsStore),

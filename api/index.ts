@@ -1,5 +1,9 @@
 import { AppEnv, handleRequest } from "../src/index";
 
+export const config = {
+  runtime: "edge",
+};
+
 declare const process: {
   env: Record<string, string | undefined>;
 };
@@ -21,18 +25,6 @@ function getVercelEnv(): AppEnv {
   };
 }
 
-export async function GET(request: Request): Promise<Response> {
-  return handleRequest(request, getVercelEnv());
-}
-
-export async function POST(request: Request): Promise<Response> {
-  return handleRequest(request, getVercelEnv());
-}
-
-export async function HEAD(request: Request): Promise<Response> {
-  return handleRequest(request, getVercelEnv());
-}
-
-export async function OPTIONS(request: Request): Promise<Response> {
+export default async function handler(request: Request): Promise<Response> {
   return handleRequest(request, getVercelEnv());
 }
