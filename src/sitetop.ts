@@ -8,8 +8,14 @@ interface SiteTopApiResponse {
   message?: string;
 }
 
-export async function createSiteTopLink(targetUrl: string, apiToken: string): Promise<SiteTopResult> {
-  const endpoint = `https://sitetop.net/api?url=${encodeURIComponent(targetUrl)}`;
+export async function createSiteTopLink(
+  targetUrl: string,
+  apiToken: string,
+  apiBaseUrl = "https://sitetop.one/api",
+): Promise<SiteTopResult> {
+  const cleanToken = apiToken.trim();
+  const base = apiBaseUrl.trim().replace(/\/+$/, "") || "https://sitetop.one/api";
+  const endpoint = `${base}?url=${encodeURIComponent(targetUrl)}`;
 
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 15_000);
@@ -18,7 +24,7 @@ export async function createSiteTopLink(targetUrl: string, apiToken: string): Pr
     const response = await fetch(endpoint, {
       method: "GET",
       headers: {
-        Authorization: `Bearer ${apiToken}`,
+        Authorization: `Bearer ${cleanToken}`,
         Accept: "application/json",
       },
       signal: controller.signal,
