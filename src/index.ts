@@ -346,6 +346,7 @@ export async function handleRequest(request: Request, env: AppEnv): Promise<Resp
             expiresAt: now + Math.round(durationHours * 3600) * 1000,
           },
           stock: stats.stock,
+          stockAnchor: stats.stockAnchor,
           errorCode: null,
           justClaimed: true,
         });
@@ -373,6 +374,7 @@ export async function handleRequest(request: Request, env: AppEnv): Promise<Resp
           durationHours,
           activeKey,
           stock: stats.stock,
+          stockAnchor: stats.stockAnchor,
           errorCode,
           justClaimed,
         });

@@ -1,3 +1,12 @@
+import {
+  computeLiveKeyMetrics,
+  DEFAULT_STOCK_ANCHOR_MS,
+  MAX_KEY_STOCK,
+  normalizeStockAnchor,
+  STOCK_CYCLE_MS,
+  StockAnchor,
+} from "./stats";
+
 export interface ActiveKeyView {
   key: string;
   gameName?: string;
@@ -16,6 +25,7 @@ export interface PageRenderOptions {
   durationHours: number;
   activeKey: ActiveKeyView | null;
   stock: StockCounts;
+  stockAnchor?: StockAnchor;
   errorCode: string | null;
   justClaimed: boolean;
 }
@@ -48,30 +58,31 @@ function getErrorMessage(code: string | null): string | null {
   }
 }
 
-function seededRandomUnder100(seed: string, min = 24, max = 96): number {
-  let hash = 2166136261;
-  for (let i = 0; i < seed.length; i++) {
-    hash ^= seed.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  const span = max - min + 1;
-  return min + ((hash >>> 0) % span);
-}
-
-function getDailyGameKeyCounts(): { sophia: number; migul: number; lq: number } {
-  const vnDate = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
-  return {
-    sophia: seededRandomUnder100(`${vnDate}:sophia`, 28, 95),
-    migul: seededRandomUnder100(`${vnDate}:migul`, 32, 98),
-    lq: seededRandomUnder100(`${vnDate}:lq`, 24, 92),
-  };
+function formatHms(ms: number): string {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const h = String(Math.floor(totalSec / 3600)).padStart(2, "0");
+  const m = String(Math.floor((totalSec % 3600) / 60)).padStart(2, "0");
+  const s = String(totalSec % 60).padStart(2, "0");
+  return `${h}:${m}:${s}`;
 }
 
 export function renderHomePage(options: PageRenderOptions): string {
   const siteName = escapeHtml(options.siteName);
   const errorMessage = getErrorMessage(options.errorCode);
   const hasKey = options.activeKey !== null;
-  const gameCounts = getDailyGameKeyCounts();
+  const serverNow = Date.now();
+  const normalizedAnchor = normalizeStockAnchor(options.stockAnchor);
+  const live = computeLiveKeyMetrics(serverNow, normalizedAnchor);
+  const gameCounts = live.claimed;
+  const liveStock = live.stock;
+  const initialRestockHms = formatHms(live.nextRestockAt - serverNow);
+  const liveConfigJson = JSON.stringify({
+    anchor: normalizedAnchor,
+    serverNow,
+    cycleMs: STOCK_CYCLE_MS,
+    maxStock: MAX_KEY_STOCK,
+    defaultAnchorMs: DEFAULT_STOCK_ANCHOR_MS,
+  }).replace(/</g, "\\u003c");
 
   const keySectionHtml = options.activeKey
     ? `
@@ -112,7 +123,12 @@ export function renderHomePage(options: PageRenderOptions): string {
       </div>
 
       <div class="selector-group" role="radiogroup" aria-label="Chọn loại key game">
-        <div class="selector-label">CHỌN LOẠI KEY</div>
+        <div class="selector-head">
+          <div class="selector-label">CHỌN LOẠI KEY</div>
+          <div class="restock-note" title="Hệ thống tự động cộng thêm key mới sau mỗi 12 giờ">
+            Bổ sung key sau <span class="mono" id="restockCountdown">${initialRestockHms}</span>
+          </div>
+        </div>
         <div class="game-options" id="gameOptions">
           <label class="game-option selected" data-game="sophia">
             <input type="radio" name="gameId" value="sophia" checked />
@@ -120,8 +136,8 @@ export function renderHomePage(options: PageRenderOptions): string {
             <span class="game-info">
               <span class="game-name">SophiaCheat</span>
               <span class="game-badges">
-                <span class="game-count">${gameCounts.sophia} đã lấy</span>
-                <span class="stock-pill ${options.stock.sophia === 0 ? "st-out" : options.stock.sophia <= 15 ? "st-low" : "st-ok"}">${options.stock.sophia === 0 ? "Hết key" : `Kho: ${options.stock.sophia} key`}</span>
+                <span class="game-count" data-claimed="sophia">${gameCounts.sophia} đã lấy</span>
+                <span class="stock-pill ${liveStock.sophia === 0 ? "st-out" : liveStock.sophia <= 15 ? "st-low" : "st-ok"}" data-stock="sophia">${liveStock.sophia === 0 ? "Hết key" : `Kho: ${liveStock.sophia} key`}</span>
               </span>
             </span>
             <span class="game-check" aria-hidden="true"></span>
@@ -133,8 +149,8 @@ export function renderHomePage(options: PageRenderOptions): string {
             <span class="game-info">
               <span class="game-name">Key MiGul 1Day</span>
               <span class="game-badges">
-                <span class="game-count">${gameCounts.migul} đã lấy</span>
-                <span class="stock-pill ${options.stock.migul === 0 ? "st-out" : options.stock.migul <= 15 ? "st-low" : "st-ok"}">${options.stock.migul === 0 ? "Hết key" : `Kho: ${options.stock.migul} key`}</span>
+                <span class="game-count" data-claimed="migul">${gameCounts.migul} đã lấy</span>
+                <span class="stock-pill ${liveStock.migul === 0 ? "st-out" : liveStock.migul <= 15 ? "st-low" : "st-ok"}" data-stock="migul">${liveStock.migul === 0 ? "Hết key" : `Kho: ${liveStock.migul} key`}</span>
               </span>
             </span>
             <span class="game-check" aria-hidden="true"></span>
@@ -146,8 +162,8 @@ export function renderHomePage(options: PageRenderOptions): string {
             <span class="game-info">
               <span class="game-name">Key Liên Quân Chấp Tố</span>
               <span class="game-badges">
-                <span class="game-count">${gameCounts.lq} đã lấy</span>
-                <span class="stock-pill ${options.stock.lq === 0 ? "st-out" : options.stock.lq <= 15 ? "st-low" : "st-ok"}">${options.stock.lq === 0 ? "Hết key" : `Kho: ${options.stock.lq} key`}</span>
+                <span class="game-count" data-claimed="lq">${gameCounts.lq} đã lấy</span>
+                <span class="stock-pill ${liveStock.lq === 0 ? "st-out" : liveStock.lq <= 15 ? "st-low" : "st-ok"}" data-stock="lq">${liveStock.lq === 0 ? "Hết key" : `Kho: ${liveStock.lq} key`}</span>
               </span>
             </span>
             <span class="game-check" aria-hidden="true"></span>
@@ -311,12 +327,43 @@ export function renderHomePage(options: PageRenderOptions): string {
       margin-bottom: 18px;
     }
 
+    .selector-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+
     .selector-label {
       font-size: 0.72rem;
       font-weight: 700;
       letter-spacing: 0.1em;
       color: var(--muted);
-      margin-bottom: 10px;
+    }
+
+    .restock-note {
+      font-size: 0.73rem;
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .restock-note .mono {
+      color: #67e8f9;
+      font-weight: 700;
+    }
+
+    @keyframes badgePulse {
+      0% { transform: scale(1); }
+      40% { transform: scale(1.07); filter: brightness(1.25); }
+      100% { transform: scale(1); }
+    }
+
+    .badge-pulse {
+      animation: badgePulse 0.45s ease;
     }
 
     .game-options {
@@ -687,6 +734,121 @@ export function renderHomePage(options: PageRenderOptions): string {
       const hasKey = ${hasKey ? "true" : "false"};
 
       if (!hasKey) {
+        const liveCfg = ${liveConfigJson};
+        const clockOffsetMs = liveCfg.serverNow - Date.now();
+        const restockCountdownEl = document.getElementById("restockCountdown");
+        const prevRenderedStock = { sophia: -1, migul: -1, lq: -1 };
+
+        function hashUnit32(a, b, c) {
+          let h = 2166136261 >>> 0;
+          h = Math.imul(h ^ (a >>> 0), 16777619);
+          h = Math.imul(h ^ (b >>> 0), 16777619);
+          h = Math.imul(h ^ (c >>> 0), 16777619);
+          h ^= h >>> 16;
+          h = Math.imul(h, 2246822507);
+          h ^= h >>> 13;
+          return (h >>> 0) / 4294967296;
+        }
+
+        function computeCycleTotalDrain(startStock, restockAdd, h) {
+          if (startStock <= 5) return Math.max(0, startStock - 2);
+          const maxEnd = Math.max(4, Math.min(42, liveCfg.maxStock - restockAdd));
+          const minEnd = Math.max(2, Math.min(12, maxEnd - 4));
+          const minDrain = Math.max(1, startStock - maxEnd);
+          const maxDrain = Math.max(minDrain, startStock - minEnd);
+          const desired = Math.round(restockAdd * (0.92 + 0.16 * h));
+          return Math.min(maxDrain, Math.max(minDrain, desired));
+        }
+
+        function simulateGameStockAt(gameSeed, initialStock, restockAdd, anchorMs, nowMs) {
+          const elapsedMs = Math.max(0, nowMs - anchorMs);
+          const currentCycle = Math.floor(elapsedMs / liveCfg.cycleMs);
+          const offsetMs = elapsedMs % liveCfg.cycleMs;
+          const simStart = Math.max(0, currentCycle - 2048);
+
+          let cycleStartStock = initialStock;
+          for (let c = simStart; c < currentCycle; c++) {
+            const drain = computeCycleTotalDrain(cycleStartStock, restockAdd, hashUnit32(gameSeed, c, 1));
+            const endStock = Math.max(0, cycleStartStock - drain);
+            cycleStartStock = Math.min(liveCfg.maxStock, endStock + restockAdd);
+          }
+
+          const currentTotalDrain = computeCycleTotalDrain(
+            cycleStartStock,
+            restockAdd,
+            hashUnit32(gameSeed, currentCycle, 1)
+          );
+
+          let drainedSoFar = 0;
+          if (currentTotalDrain > 0 && offsetMs > 0) {
+            const slotMs = liveCfg.cycleMs / currentTotalDrain;
+            const slot = Math.min(currentTotalDrain - 1, Math.floor(offsetMs / slotMs));
+            const dropAtMs = (slot + 0.12 + 0.76 * hashUnit32(gameSeed, currentCycle, 100 + slot)) * slotMs;
+            drainedSoFar = offsetMs >= dropAtMs ? slot + 1 : slot;
+          }
+
+          const stock = Math.max(0, cycleStartStock - drainedSoFar);
+          const baseClaimed = 14 + Math.floor(hashUnit32(gameSeed, currentCycle, 2) * 18);
+          const claimed = baseClaimed + (cycleStartStock - stock);
+          return { stock, claimed };
+        }
+
+        function formatHmsClient(ms) {
+          const totalSec = Math.max(0, Math.floor(ms / 1000));
+          const h = String(Math.floor(totalSec / 3600)).padStart(2, "0");
+          const m = String(Math.floor((totalSec % 3600) / 60)).padStart(2, "0");
+          const s = String(totalSec % 60).padStart(2, "0");
+          return h + ":" + m + ":" + s;
+        }
+
+        function updateGameBadge(id, stock, claimed) {
+          const stockEl = document.querySelector('[data-stock="' + id + '"]');
+          const claimedEl = document.querySelector('[data-claimed="' + id + '"]');
+          if (claimedEl) {
+            claimedEl.textContent = claimed + " đã lấy";
+          }
+          if (stockEl) {
+            stockEl.textContent = stock === 0 ? "Hết key" : "Kho: " + stock + " key";
+            stockEl.classList.remove("st-ok", "st-low", "st-out");
+            stockEl.classList.add(stock === 0 ? "st-out" : stock <= 15 ? "st-low" : "st-ok");
+            if (prevRenderedStock[id] !== -1 && prevRenderedStock[id] !== stock) {
+              stockEl.classList.remove("badge-pulse");
+              void stockEl.offsetWidth;
+              stockEl.classList.add("badge-pulse");
+              if (claimedEl) {
+                claimedEl.classList.remove("badge-pulse");
+                void claimedEl.offsetWidth;
+                claimedEl.classList.add("badge-pulse");
+              }
+            }
+          }
+          prevRenderedStock[id] = stock;
+        }
+
+        function tickLiveKeyMetrics() {
+          const nowMs = Date.now() + clockOffsetMs;
+          const anchor = liveCfg.anchor;
+          const anchorMs = anchor.updatedAt <= nowMs ? anchor.updatedAt : liveCfg.defaultAnchorMs;
+          const elapsedMs = Math.max(0, nowMs - anchorMs);
+          const currentCycle = Math.floor(elapsedMs / liveCfg.cycleMs);
+          const nextRestockAt = anchorMs + (currentCycle + 1) * liveCfg.cycleMs;
+
+          if (restockCountdownEl) {
+            restockCountdownEl.textContent = formatHmsClient(nextRestockAt - nowMs);
+          }
+
+          const s = simulateGameStockAt(101, anchor.stock.sophia, anchor.restockAdd.sophia, anchorMs, nowMs);
+          const m = simulateGameStockAt(202, anchor.stock.migul, anchor.restockAdd.migul, anchorMs, nowMs);
+          const l = simulateGameStockAt(303, anchor.stock.lq, anchor.restockAdd.lq, anchorMs, nowMs);
+
+          updateGameBadge("sophia", s.stock, s.claimed);
+          updateGameBadge("migul", m.stock, m.claimed);
+          updateGameBadge("lq", l.stock, l.claimed);
+        }
+
+        tickLiveKeyMetrics();
+        setInterval(tickLiveKeyMetrics, 1000);
+
         const startBtn = document.getElementById("startBtn");
         const startSpinner = document.getElementById("startSpinner");
         const startBtnText = document.getElementById("startBtnText");

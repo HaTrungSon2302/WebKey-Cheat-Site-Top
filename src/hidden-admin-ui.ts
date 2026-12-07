@@ -295,22 +295,37 @@ export function renderHiddenAdminPage(options: HiddenAdminPageOptions): string {
 
     <section class="panel">
       <div class="panel-head">
-        <h2 class="panel-title">2. Số key còn trong kho</h2>
-        <span class="panel-sub">Hiển thị đồng bộ ở cả trang chủ (/) và trang thống kê (/admin)</span>
+        <h2 class="panel-title">2. Số key còn trong kho &amp; Tự động cộng sau 12h</h2>
+        <span class="panel-sub">Tự giảm dần theo thời gian không cần người lấy &bull; Sau 12h tự cộng thêm (tối đa dưới 300)</span>
+      </div>
+
+      <div class="grid-3" style="margin-bottom: 14px;">
+        <div class="field">
+          <label for="stockSophia">Kho hiện tại — SophiaCheat (&lt; 300)</label>
+          <input type="number" id="stockSophia" min="0" max="299" step="1" />
+        </div>
+        <div class="field">
+          <label for="stockMigul">Kho hiện tại — Key MiGul 1Day (&lt; 300)</label>
+          <input type="number" id="stockMigul" min="0" max="299" step="1" />
+        </div>
+        <div class="field">
+          <label for="stockLq">Kho hiện tại — Key LQ Chấp Tố (&lt; 300)</label>
+          <input type="number" id="stockLq" min="0" max="299" step="1" />
+        </div>
       </div>
 
       <div class="grid-3">
         <div class="field">
-          <label for="stockSophia">Kho SophiaCheat</label>
-          <input type="number" id="stockSophia" min="0" step="1" />
+          <label for="restockSophia">Cộng sau 12h — SophiaCheat (1–299)</label>
+          <input type="number" id="restockSophia" min="1" max="299" step="1" />
         </div>
         <div class="field">
-          <label for="stockMigul">Kho Key MiGul 1Day</label>
-          <input type="number" id="stockMigul" min="0" step="1" />
+          <label for="restockMigul">Cộng sau 12h — Key MiGul 1Day (1–299)</label>
+          <input type="number" id="restockMigul" min="1" max="299" step="1" />
         </div>
         <div class="field">
-          <label for="stockLq">Kho Key Liên Quân Chấp Tố</label>
-          <input type="number" id="stockLq" min="0" step="1" />
+          <label for="restockLq">Cộng sau 12h — Key LQ Chấp Tố (1–299)</label>
+          <input type="number" id="restockLq" min="1" max="299" step="1" />
         </div>
       </div>
     </section>
@@ -380,6 +395,14 @@ export function renderHiddenAdminPage(options: HiddenAdminPageOptions): string {
       const stockSophiaEl = document.getElementById("stockSophia");
       const stockMigulEl = document.getElementById("stockMigul");
       const stockLqEl = document.getElementById("stockLq");
+      const restockSophiaEl = document.getElementById("restockSophia");
+      const restockMigulEl = document.getElementById("restockMigul");
+      const restockLqEl = document.getElementById("restockLq");
+      let stockDirty = false;
+
+      [stockSophiaEl, stockMigulEl, stockLqEl, restockSophiaEl, restockMigulEl, restockLqEl].forEach((el) => {
+        if (el) el.addEventListener("input", () => { stockDirty = true; });
+      });
       const ratePreviewEl = document.getElementById("ratePreview");
       const daysBody = document.getElementById("daysBody");
       const logsBody = document.getElementById("logsBody");
@@ -419,10 +442,15 @@ export function renderHiddenAdminPage(options: HiddenAdminPageOptions): string {
         totalVisitsEl.value = state.stats.totals.visits;
         totalLinksEl.value = state.stats.totals.linkStarts;
         totalKeysEl.value = state.stats.totals.keysIssued;
-        const st = state.stats.stock || { sophia: 42, migul: 58, lq: 36 };
+        const st = state.stats.stock || { sophia: 245, migul: 275, lq: 215 };
+        const rs = (state.stats.stockAnchor && state.stats.stockAnchor.restockAdd) || { sophia: 210, migul: 240, lq: 185 };
         stockSophiaEl.value = st.sophia;
         stockMigulEl.value = st.migul;
         stockLqEl.value = st.lq;
+        restockSophiaEl.value = rs.sophia;
+        restockMigulEl.value = rs.migul;
+        restockLqEl.value = rs.lq;
+        stockDirty = false;
         updateRatePreview();
 
         daysBody.innerHTML = "";
@@ -546,10 +574,16 @@ export function renderHiddenAdminPage(options: HiddenAdminPageOptions): string {
               keysIssued: Math.max(0, Math.floor(Number(totalKeysEl.value) || 0))
             },
             stock: {
-              sophia: Math.max(0, Math.floor(Number(stockSophiaEl.value) || 0)),
-              migul: Math.max(0, Math.floor(Number(stockMigulEl.value) || 0)),
-              lq: Math.max(0, Math.floor(Number(stockLqEl.value) || 0))
+              sophia: Math.min(299, Math.max(0, Math.floor(Number(stockSophiaEl.value) || 0))),
+              migul: Math.min(299, Math.max(0, Math.floor(Number(stockMigulEl.value) || 0))),
+              lq: Math.min(299, Math.max(0, Math.floor(Number(stockLqEl.value) || 0)))
             },
+            restockAdd: {
+              sophia: Math.min(299, Math.max(1, Math.floor(Number(restockSophiaEl.value) || 210))),
+              migul: Math.min(299, Math.max(1, Math.floor(Number(restockMigulEl.value) || 240))),
+              lq: Math.min(299, Math.max(1, Math.floor(Number(restockLqEl.value) || 185)))
+            },
+            updateStockAnchor: stockDirty,
             last7Days: state.last7Days,
             recent: state.stats.recent
           };

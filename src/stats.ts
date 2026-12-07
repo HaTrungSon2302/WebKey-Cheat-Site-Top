@@ -23,6 +23,21 @@ export interface KeyStock {
   lq: number;
 }
 
+export interface StockAnchor {
+  stock: KeyStock;
+  restockAdd: KeyStock;
+  updatedAt: number;
+}
+
+export interface LiveKeyMetrics {
+  stock: KeyStock;
+  claimed: KeyStock;
+  restockAdd: KeyStock;
+  anchorUpdatedAt: number;
+  nextRestockAt: number;
+  cycleDurationMs: number;
+}
+
 export interface StatsData {
   totals: {
     visits: number;
@@ -30,6 +45,7 @@ export interface StatsData {
     keysIssued: number;
   };
   stock: KeyStock;
+  stockAnchor?: StockAnchor;
   daily: Record<string, DailyStat>;
   recent: ActivityEvent[];
   updatedAt: number;
@@ -42,6 +58,8 @@ export interface ManualStatsInput {
     keysIssued: number;
   };
   stock?: KeyStock;
+  restockAdd?: KeyStock;
+  updateStockAnchor?: boolean;
   last7Days: DailyStat[];
   recent?: ActivityEvent[];
 }
@@ -164,20 +182,172 @@ function toNonNegInt(v: unknown): number {
   return Number.isFinite(n) && n >= 0 ? n : 0;
 }
 
+export const STOCK_CYCLE_MS = 12 * 3600 * 1000; // 12 hours
+export const MAX_KEY_STOCK = 299; // Strictly under 300
+export const DEFAULT_STOCK_ANCHOR_MS = Date.UTC(2025, 0, 1, 5, 0, 0); // 2025-01-01 12:00:00 UTC+7
+
 export const DEFAULT_STOCK: KeyStock = {
-  sophia: 42,
-  migul: 58,
-  lq: 36,
+  sophia: 245,
+  migul: 275,
+  lq: 215,
 };
 
+export const DEFAULT_RESTOCK_ADD: KeyStock = {
+  sophia: 210,
+  migul: 240,
+  lq: 185,
+};
+
+function clampStockCount(v: unknown, fallback: number): number {
+  const n = Math.floor(Number(v));
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(0, Math.min(MAX_KEY_STOCK, n));
+}
+
+function clampRestockCount(v: unknown, fallback: number): number {
+  const n = Math.floor(Number(v));
+  if (!Number.isFinite(n) || n <= 0) return fallback;
+  return Math.max(1, Math.min(MAX_KEY_STOCK, n));
+}
+
+function hashUnit32(a: number, b: number, c: number): number {
+  let h = 2166136261 >>> 0;
+  h = Math.imul(h ^ (a >>> 0), 16777619);
+  h = Math.imul(h ^ (b >>> 0), 16777619);
+  h = Math.imul(h ^ (c >>> 0), 16777619);
+  h ^= h >>> 16;
+  h = Math.imul(h, 2246822507);
+  h ^= h >>> 13;
+  return (h >>> 0) / 4294967296;
+}
+
+function computeCycleTotalDrain(startStock: number, restockAdd: number, h: number): number {
+  if (startStock <= 5) {
+    return Math.max(0, startStock - 2);
+  }
+  const maxEnd = Math.max(4, Math.min(42, MAX_KEY_STOCK - restockAdd));
+  const minEnd = Math.max(2, Math.min(12, maxEnd - 4));
+  const minDrain = Math.max(1, startStock - maxEnd);
+  const maxDrain = Math.max(minDrain, startStock - minEnd);
+  const desired = Math.round(restockAdd * (0.92 + 0.16 * h));
+  return Math.min(maxDrain, Math.max(minDrain, desired));
+}
+
+function simulateGameStockAt(
+  gameSeed: number,
+  initialStock: number,
+  restockAdd: number,
+  anchorMs: number,
+  nowMs: number,
+): { stock: number; claimed: number } {
+  const elapsedMs = Math.max(0, nowMs - anchorMs);
+  const currentCycle = Math.floor(elapsedMs / STOCK_CYCLE_MS);
+  const offsetMs = elapsedMs % STOCK_CYCLE_MS;
+  const simStart = Math.max(0, currentCycle - 2048);
+
+  let cycleStartStock = clampStockCount(initialStock, 240);
+  const safeRestock = clampRestockCount(restockAdd, 200);
+
+  for (let c = simStart; c < currentCycle; c++) {
+    const drain = computeCycleTotalDrain(cycleStartStock, safeRestock, hashUnit32(gameSeed, c, 1));
+    const endStock = Math.max(0, cycleStartStock - drain);
+    cycleStartStock = Math.min(MAX_KEY_STOCK, endStock + safeRestock);
+  }
+
+  const currentTotalDrain = computeCycleTotalDrain(
+    cycleStartStock,
+    safeRestock,
+    hashUnit32(gameSeed, currentCycle, 1),
+  );
+
+  let drainedSoFar = 0;
+  if (currentTotalDrain > 0 && offsetMs > 0) {
+    const slotMs = STOCK_CYCLE_MS / currentTotalDrain;
+    const slot = Math.min(currentTotalDrain - 1, Math.floor(offsetMs / slotMs));
+    const dropAtMs = (slot + 0.12 + 0.76 * hashUnit32(gameSeed, currentCycle, 100 + slot)) * slotMs;
+    drainedSoFar = offsetMs >= dropAtMs ? slot + 1 : slot;
+  }
+
+  const stock = Math.max(0, cycleStartStock - drainedSoFar);
+  const baseClaimed = 14 + Math.floor(hashUnit32(gameSeed, currentCycle, 2) * 18);
+  const claimed = baseClaimed + (cycleStartStock - stock);
+  return { stock, claimed };
+}
+
+export function normalizeStockAnchor(anchor?: Partial<StockAnchor> | null): StockAnchor {
+  const updatedAt =
+    anchor && Number.isFinite(Number(anchor.updatedAt)) && Number(anchor.updatedAt) > 0
+      ? Math.floor(Number(anchor.updatedAt))
+      : DEFAULT_STOCK_ANCHOR_MS;
+
+  return {
+    stock: {
+      sophia: clampStockCount(anchor?.stock?.sophia, DEFAULT_STOCK.sophia),
+      migul: clampStockCount(anchor?.stock?.migul, DEFAULT_STOCK.migul),
+      lq: clampStockCount(anchor?.stock?.lq, DEFAULT_STOCK.lq),
+    },
+    restockAdd: {
+      sophia: clampRestockCount(anchor?.restockAdd?.sophia, DEFAULT_RESTOCK_ADD.sophia),
+      migul: clampRestockCount(anchor?.restockAdd?.migul, DEFAULT_RESTOCK_ADD.migul),
+      lq: clampRestockCount(anchor?.restockAdd?.lq, DEFAULT_RESTOCK_ADD.lq),
+    },
+    updatedAt,
+  };
+}
+
+export function computeLiveKeyMetrics(
+  nowMs = Date.now(),
+  rawAnchor?: Partial<StockAnchor> | null,
+): LiveKeyMetrics {
+  const anchor = normalizeStockAnchor(rawAnchor);
+  const effectiveAnchorMs = anchor.updatedAt <= nowMs ? anchor.updatedAt : DEFAULT_STOCK_ANCHOR_MS;
+  const elapsedMs = Math.max(0, nowMs - effectiveAnchorMs);
+  const currentCycle = Math.floor(elapsedMs / STOCK_CYCLE_MS);
+  const nextRestockAt = effectiveAnchorMs + (currentCycle + 1) * STOCK_CYCLE_MS;
+
+  const sophia = simulateGameStockAt(
+    101,
+    anchor.stock.sophia,
+    anchor.restockAdd.sophia,
+    effectiveAnchorMs,
+    nowMs,
+  );
+  const migul = simulateGameStockAt(
+    202,
+    anchor.stock.migul,
+    anchor.restockAdd.migul,
+    effectiveAnchorMs,
+    nowMs,
+  );
+  const lq = simulateGameStockAt(303, anchor.stock.lq, anchor.restockAdd.lq, effectiveAnchorMs, nowMs);
+
+  return {
+    stock: {
+      sophia: sophia.stock,
+      migul: migul.stock,
+      lq: lq.stock,
+    },
+    claimed: {
+      sophia: sophia.claimed,
+      migul: migul.claimed,
+      lq: lq.claimed,
+    },
+    restockAdd: anchor.restockAdd,
+    anchorUpdatedAt: effectiveAnchorMs,
+    nextRestockAt,
+    cycleDurationMs: STOCK_CYCLE_MS,
+  };
+}
+
 export function createEmptyStats(): StatsData {
+  const live = computeLiveKeyMetrics();
   return {
     totals: {
       visits: 0,
       linkStarts: 0,
       keysIssued: 0,
     },
-    stock: { ...DEFAULT_STOCK },
+    stock: live.stock,
     daily: {},
     recent: [],
     updatedAt: Date.now(),
@@ -189,19 +359,16 @@ export async function getStats(store: StatsStore | undefined): Promise<StatsData
   try {
     const raw = await store.getJson<StatsData>(STATS_KEY);
     if (!raw || !raw.totals) return buildSampleStats();
+    const normalizedAnchor = raw.stockAnchor ? normalizeStockAnchor(raw.stockAnchor) : undefined;
+    const live = computeLiveKeyMetrics(Date.now(), normalizedAnchor);
     return {
       totals: {
         visits: toNonNegInt(raw.totals.visits),
         linkStarts: toNonNegInt(raw.totals.linkStarts),
         keysIssued: toNonNegInt(raw.totals.keysIssued),
       },
-      stock: raw.stock
-        ? {
-            sophia: toNonNegInt(raw.stock.sophia),
-            migul: toNonNegInt(raw.stock.migul),
-            lq: toNonNegInt(raw.stock.lq),
-          }
-        : { ...DEFAULT_STOCK },
+      stock: live.stock,
+      stockAnchor: normalizedAnchor,
       daily: raw.daily && typeof raw.daily === "object" ? raw.daily : {},
       recent: Array.isArray(raw.recent) ? raw.recent : [],
       updatedAt: Number(raw.updatedAt) || Date.now(),
@@ -272,19 +439,38 @@ export async function updateManualStats(
       .slice(0, MAX_RECENT_EVENTS);
   }
 
+  let nextAnchor = current.stockAnchor;
+  if (input.updateStockAnchor === true || (input.updateStockAnchor === undefined && Boolean(input.stock))) {
+    const prevRestock = current.stockAnchor?.restockAdd ?? DEFAULT_RESTOCK_ADD;
+    nextAnchor = normalizeStockAnchor({
+      stock: input.stock
+        ? {
+            sophia: clampStockCount(input.stock.sophia, current.stock.sophia),
+            migul: clampStockCount(input.stock.migul, current.stock.migul),
+            lq: clampStockCount(input.stock.lq, current.stock.lq),
+          }
+        : current.stock,
+      restockAdd: input.restockAdd
+        ? {
+            sophia: clampRestockCount(input.restockAdd.sophia, prevRestock.sophia),
+            migul: clampRestockCount(input.restockAdd.migul, prevRestock.migul),
+            lq: clampRestockCount(input.restockAdd.lq, prevRestock.lq),
+          }
+        : prevRestock,
+      updatedAt: Date.now(),
+    });
+  }
+
+  const live = computeLiveKeyMetrics(Date.now(), nextAnchor);
+
   const next: StatsData = {
     totals: {
       visits: toNonNegInt(input.totals?.visits),
       linkStarts: toNonNegInt(input.totals?.linkStarts),
       keysIssued: toNonNegInt(input.totals?.keysIssued),
     },
-    stock: input.stock
-      ? {
-          sophia: toNonNegInt(input.stock.sophia),
-          migul: toNonNegInt(input.stock.migul),
-          lq: toNonNegInt(input.stock.lq),
-        }
-      : current.stock,
+    stock: live.stock,
+    stockAnchor: nextAnchor,
     daily: nextDaily,
     recent: nextRecent,
     updatedAt: Date.now(),
