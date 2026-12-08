@@ -105,15 +105,6 @@ function randomString(alphabet: string, length: number): string {
 }
 
 export function generateGameKeyByType(gameId: GameKeyId): string {
-  if (gameId === "sophia") {
-    return `Sophia-Key-${randomString(UPPER_LETTERS, 11)}`;
-  }
-  if (gameId === "lq") {
-    return `ChapTo-${randomString(LOWER_ALNUM, 12)}`;
-  }
-  if (gameId === "migul") {
-    return randomString(UPPER_LETTERS, 10);
-  }
   const prefix = GAME_BY_ID[gameId]?.keyPrefix || "KEY";
   return `${prefix}-${randomString(KEY_ALPHABET, 12)}`;
 }

@@ -603,7 +603,7 @@ export async function handleRequest(request: Request, env: AppEnv): Promise<Resp
           );
         }
 
-        let requestedGameId: unknown = "sophia";
+        let requestedGameId: unknown = "lienquan";
         try {
           const body = (await request.json()) as { gameId?: unknown };
           requestedGameId = body?.gameId;

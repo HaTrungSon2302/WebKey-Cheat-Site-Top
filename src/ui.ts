@@ -65,11 +65,12 @@ export function renderHomePage(options: PageRenderOptions): string {
 
   const freeFireGame = GAME_BY_ID.freefire;
 
-  const rootGameOptionsHtml = ROOT_GAMES.map((game, idx) => {
+  const rootGameOptionsHtml = ROOT_GAMES.map((game) => {
     const isFreeFire = game.id === "freefire";
+    const isDefault = game.id === "lienquan";
     return `
-          <label class="game-option${idx === 0 ? " selected" : ""}${isFreeFire ? " has-submenu" : ""}" data-game="${game.id}" data-label="${escapeHtml(game.label.toLowerCase())}">
-            <input type="radio" name="gameId" value="${game.id}"${idx === 0 ? " checked" : ""} />
+          <label class="game-option${isDefault ? " selected" : ""}${isFreeFire ? " has-submenu" : ""}" data-game="${game.id}" data-label="${escapeHtml(game.label.toLowerCase())}">
+            <input type="radio" name="gameId" value="${game.id}"${isDefault ? " checked" : ""} />
             <img class="game-avatar" src="${game.avatar}" alt="${escapeHtml(game.label)}" width="32" height="32" />
             <span class="game-info">
               <span class="game-name">${escapeHtml(game.label)}</span>
@@ -789,7 +790,7 @@ ${ffSubOptionsHtml}
         const allOptionLabels = document.querySelectorAll(".game-option");
         const gameSearchInput = document.getElementById("gameSearchInput");
         const ffSearchInput = document.getElementById("ffSearchInput");
-        let lastNonFfGameId = "sophia";
+        let lastNonFfGameId = "lienquan";
 
         function selectOptionLabel(label) {
           allOptionLabels.forEach((el) => el.classList.remove("selected"));
@@ -809,7 +810,7 @@ ${ffSubOptionsHtml}
               if (currentFf) selectOptionLabel(currentFf);
               return;
             }
-            lastNonFfGameId = gid || "sophia";
+            lastNonFfGameId = gid || "lienquan";
             selectOptionLabel(label);
           });
         });
@@ -860,7 +861,7 @@ ${ffSubOptionsHtml}
             startBtnText.textContent = "Đang tạo link SiteTop...";
 
             const checkedRadio = document.querySelector('input[name="gameId"]:checked');
-            const gameId = checkedRadio ? checkedRadio.value : "sophia";
+            const gameId = checkedRadio ? checkedRadio.value : "lienquan";
 
             try {
               const res = await fetch("/api/start", {
