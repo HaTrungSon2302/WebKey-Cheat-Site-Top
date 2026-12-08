@@ -1,7 +1,9 @@
+import { FREEFIRE_SUB_GAMES, GAME_BY_ID, ROOT_GAMES, type GameKeyId } from "./games";
 import type { StockAnchor } from "./stats";
 
 export interface ActiveKeyView {
   key: string;
+  gameId?: GameKeyId;
   gameName?: string;
   createdAt: number;
   expiresAt: number;
@@ -56,6 +58,39 @@ export function renderHomePage(options: PageRenderOptions): string {
   const errorMessage = getErrorMessage(options.errorCode);
   const hasKey = options.activeKey !== null;
 
+  const activeGameAvatar =
+    options.activeKey?.gameId && options.activeKey.gameId in GAME_BY_ID
+      ? GAME_BY_ID[options.activeKey.gameId].avatar
+      : null;
+
+  const freeFireGame = GAME_BY_ID.freefire;
+
+  const rootGameOptionsHtml = ROOT_GAMES.map((game, idx) => {
+    const isFreeFire = game.id === "freefire";
+    return `
+          <label class="game-option${idx === 0 ? " selected" : ""}${isFreeFire ? " has-submenu" : ""}" data-game="${game.id}" data-label="${escapeHtml(game.label.toLowerCase())}">
+            <input type="radio" name="gameId" value="${game.id}"${idx === 0 ? " checked" : ""} />
+            <img class="game-avatar" src="${game.avatar}" alt="${escapeHtml(game.label)}" width="32" height="32" />
+            <span class="game-info">
+              <span class="game-name">${escapeHtml(game.label)}</span>
+              ${isFreeFire ? `<span class="game-subhint">${FREEFIRE_SUB_GAMES.length} loại key &rsaquo;</span>` : ""}
+            </span>
+            ${isFreeFire ? `<span class="game-arrow" aria-hidden="true">&rsaquo;</span>` : `<span class="game-check" aria-hidden="true"></span>`}
+          </label>`;
+  }).join("\n");
+
+  const ffSubOptionsHtml = FREEFIRE_SUB_GAMES.map(
+    (game) => `
+          <label class="game-option ff-sub-option" data-game="${game.id}" data-label="${escapeHtml(game.label.toLowerCase())}">
+            <input type="radio" name="gameId" value="${game.id}" />
+            <img class="game-avatar" src="${game.avatar}" alt="${escapeHtml(game.label)}" width="32" height="32" />
+            <span class="game-info">
+              <span class="game-name">${escapeHtml(game.label)}</span>
+            </span>
+            <span class="game-check" aria-hidden="true"></span>
+          </label>`,
+  ).join("\n");
+
   const keySectionHtml = options.activeKey
     ? `
       <div class="status-pill status-success">
@@ -64,7 +99,10 @@ export function renderHomePage(options: PageRenderOptions): string {
       </div>
 
       <div class="key-box">
-        <div class="key-label">${escapeHtml(options.activeKey.gameName ? `KEY ${options.activeKey.gameName.toUpperCase()} CỦA BẠN` : "KEY GAME CỦA BẠN")}</div>
+        <div class="key-header">
+          ${activeGameAvatar ? `<img class="key-avatar" src="${activeGameAvatar}" alt="${escapeHtml(options.activeKey.gameName || "Game")}" width="28" height="28" />` : ""}
+          <div class="key-label">${escapeHtml(options.activeKey.gameName ? `KEY ${options.activeKey.gameName.toUpperCase()} CỦA BẠN` : "KEY GAME CỦA BẠN")}</div>
+        </div>
         <div class="key-value" id="gameKeyText">${escapeHtml(options.activeKey.key)}</div>
         <div class="key-actions">
           <button type="button" class="btn btn-primary" id="copyBtn">
@@ -94,35 +132,27 @@ export function renderHomePage(options: PageRenderOptions): string {
         Miễn phí &bull; Hạn sử dụng ${options.durationHours} giờ
       </div>
 
-      <div class="selector-group" role="radiogroup" aria-label="Chọn loại key game">
-        <div class="selector-label">CHỌN LOẠI KEY</div>
+      <div class="selector-group" id="rootGameSelector" role="radiogroup" aria-label="Chọn loại key game">
+        <div class="selector-head">
+          <div class="selector-label">CHỌN LOẠI KEY (${ROOT_GAMES.length} GAME)</div>
+          <input type="search" id="gameSearchInput" class="game-search" placeholder="Tìm game..." autocomplete="off" />
+        </div>
         <div class="game-options" id="gameOptions">
-          <label class="game-option selected" data-game="sophia">
-            <input type="radio" name="gameId" value="sophia" checked />
-            <span class="game-dot" style="background: #a855f7;"></span>
-            <span class="game-info">
-              <span class="game-name">SophiaCheat</span>
-            </span>
-            <span class="game-check" aria-hidden="true"></span>
-          </label>
+${rootGameOptionsHtml}
+        </div>
+      </div>
 
-          <label class="game-option" data-game="migul">
-            <input type="radio" name="gameId" value="migul" />
-            <span class="game-dot" style="background: #06b6d4;"></span>
-            <span class="game-info">
-              <span class="game-name">Key MiGul 1Day</span>
-            </span>
-            <span class="game-check" aria-hidden="true"></span>
-          </label>
-
-          <label class="game-option" data-game="lq">
-            <input type="radio" name="gameId" value="lq" />
-            <span class="game-dot" style="background: #10b981;"></span>
-            <span class="game-info">
-              <span class="game-name">Key Liên Quân Chấp Tố</span>
-            </span>
-            <span class="game-check" aria-hidden="true"></span>
-          </label>
+      <div class="selector-group hidden" id="ffSubSelector" role="radiogroup" aria-label="Chọn loại key Free Fire">
+        <div class="selector-head ff-head">
+          <div class="ff-head-left">
+            <button type="button" class="back-btn" id="ffBackBtn">&larr; Quay lại</button>
+            <img class="ff-head-avatar" src="${freeFireGame.avatar}" alt="Free Fire" width="22" height="22" />
+            <div class="selector-label">FREE FIRE (${FREEFIRE_SUB_GAMES.length} LOẠI)</div>
+          </div>
+          <input type="search" id="ffSearchInput" class="game-search" placeholder="Tìm loại FF..." autocomplete="off" />
+        </div>
+        <div class="game-options" id="ffOptions">
+${ffSubOptionsHtml}
         </div>
       </div>
 
@@ -203,7 +233,7 @@ export function renderHomePage(options: PageRenderOptions): string {
 
     .container {
       width: 100%;
-      max-width: 480px;
+      max-width: 580px;
     }
 
     .card {
@@ -282,30 +312,74 @@ export function renderHomePage(options: PageRenderOptions): string {
       margin-bottom: 18px;
     }
 
+    .selector-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
     .selector-label {
       font-size: 0.72rem;
       font-weight: 700;
       letter-spacing: 0.1em;
       color: var(--muted);
-      margin-bottom: 10px;
+      white-space: nowrap;
+    }
+
+    .game-search {
+      width: 170px;
+      max-width: 52%;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 9px;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.78rem;
+      padding: 6px 10px;
+      outline: none;
+      transition: border-color 0.15s ease;
+    }
+
+    .game-search:focus {
+      border-color: rgba(6, 182, 212, 0.7);
     }
 
     .game-options {
-      display: flex;
-      flex-direction: column;
-      gap: 9px;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      max-height: 332px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+
+    .game-options::-webkit-scrollbar {
+      width: 5px;
+    }
+
+    .game-options::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.4);
+      border-radius: 999px;
+    }
+
+    .game-options::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.28);
+      border-radius: 999px;
     }
 
     .game-option {
       display: flex;
       align-items: center;
-      gap: 12px;
-      padding: 12px 14px;
-      border-radius: 14px;
+      gap: 10px;
+      padding: 9px 11px;
+      border-radius: 13px;
       background: rgba(30, 41, 59, 0.52);
       border: 1px solid rgba(148, 163, 184, 0.14);
       cursor: pointer;
       transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+      min-width: 0;
     }
 
     .game-option input {
@@ -321,16 +395,38 @@ export function renderHomePage(options: PageRenderOptions): string {
 
     .game-option.selected {
       border-color: rgba(6, 182, 212, 0.75);
-      background: rgba(6, 182, 212, 0.11);
-      box-shadow: 0 0 0 1px rgba(6, 182, 212, 0.25), 0 8px 20px rgba(6, 182, 212, 0.12);
+      background: rgba(6, 182, 212, 0.12);
+      box-shadow: 0 0 0 1px rgba(6, 182, 212, 0.25), 0 6px 16px rgba(6, 182, 212, 0.12);
     }
 
-    .game-dot {
-      width: 10px;
-      height: 10px;
-      border-radius: 50%;
+    .game-avatar {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      object-fit: cover;
       flex-shrink: 0;
-      box-shadow: 0 0 10px currentColor;
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      background: rgba(15, 23, 42, 0.9);
+    }
+
+    .key-header {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .key-header .key-label {
+      margin-bottom: 0;
+    }
+
+    .key-avatar {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      object-fit: cover;
+      border: 1px solid rgba(6, 182, 212, 0.35);
     }
 
     .game-info {
@@ -338,12 +434,74 @@ export function renderHomePage(options: PageRenderOptions): string {
       flex-direction: column;
       gap: 2px;
       flex: 1;
+      min-width: 0;
     }
 
     .game-name {
-      font-size: 0.94rem;
+      font-size: 0.85rem;
       font-weight: 700;
       color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .game-subhint {
+      font-size: 0.7rem;
+      font-weight: 600;
+      color: #67e8f9;
+      opacity: 0.9;
+    }
+
+    .game-arrow {
+      font-size: 1.25rem;
+      line-height: 1;
+      color: #67e8f9;
+      font-weight: 700;
+      flex-shrink: 0;
+      padding: 0 2px;
+    }
+
+    .ff-head {
+      flex-wrap: wrap;
+    }
+
+    .ff-head-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .ff-head-avatar {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      object-fit: cover;
+      border: 1px solid rgba(6, 182, 212, 0.35);
+    }
+
+    .back-btn {
+      background: rgba(148, 163, 184, 0.14);
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.74rem;
+      font-weight: 600;
+      padding: 4px 9px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.14s ease, border-color 0.14s ease;
+    }
+
+    .back-btn:hover {
+      background: rgba(6, 182, 212, 0.18);
+      border-color: rgba(6, 182, 212, 0.5);
+    }
+
+    @media (max-width: 480px) {
+      .game-options {
+        grid-template-columns: 1fr;
+      }
     }
 
     .game-check {
@@ -623,16 +781,75 @@ export function renderHomePage(options: PageRenderOptions): string {
         const clientError = document.getElementById("clientError");
         const manualLinkWrap = document.getElementById("manualLinkWrap");
         const manualLink = document.getElementById("manualLink");
-        const gameOptionLabels = document.querySelectorAll(".game-option");
+        const rootGameSelector = document.getElementById("rootGameSelector");
+        const ffSubSelector = document.getElementById("ffSubSelector");
+        const ffBackBtn = document.getElementById("ffBackBtn");
+        const rootOptionLabels = document.querySelectorAll("#gameOptions .game-option");
+        const ffOptionLabels = document.querySelectorAll("#ffOptions .game-option");
+        const allOptionLabels = document.querySelectorAll(".game-option");
+        const gameSearchInput = document.getElementById("gameSearchInput");
+        const ffSearchInput = document.getElementById("ffSearchInput");
+        let lastNonFfGameId = "sophia";
 
-        gameOptionLabels.forEach((label) => {
-          label.addEventListener("click", () => {
-            gameOptionLabels.forEach((el) => el.classList.remove("selected"));
-            label.classList.add("selected");
-            const radio = label.querySelector('input[type="radio"]');
-            if (radio) radio.checked = true;
+        function selectOptionLabel(label) {
+          allOptionLabels.forEach((el) => el.classList.remove("selected"));
+          label.classList.add("selected");
+          const radio = label.querySelector('input[type="radio"]');
+          if (radio) radio.checked = true;
+        }
+
+        rootOptionLabels.forEach((label) => {
+          label.addEventListener("click", (e) => {
+            const gid = label.dataset.game || "";
+            if (gid === "freefire") {
+              e.preventDefault();
+              if (rootGameSelector) rootGameSelector.classList.add("hidden");
+              if (ffSubSelector) ffSubSelector.classList.remove("hidden");
+              const currentFf = document.querySelector("#ffOptions .game-option.selected") || ffOptionLabels[0];
+              if (currentFf) selectOptionLabel(currentFf);
+              return;
+            }
+            lastNonFfGameId = gid || "sophia";
+            selectOptionLabel(label);
           });
         });
+
+        ffOptionLabels.forEach((label) => {
+          label.addEventListener("click", () => {
+            selectOptionLabel(label);
+          });
+        });
+
+        if (ffBackBtn) {
+          ffBackBtn.addEventListener("click", () => {
+            if (ffSubSelector) ffSubSelector.classList.add("hidden");
+            if (rootGameSelector) rootGameSelector.classList.remove("hidden");
+            const restore =
+              document.querySelector('#gameOptions .game-option[data-game="' + lastNonFfGameId + '"]') ||
+              rootOptionLabels[0];
+            if (restore) selectOptionLabel(restore);
+          });
+        }
+
+        if (gameSearchInput) {
+          gameSearchInput.addEventListener("input", () => {
+            const q = gameSearchInput.value.trim().toLowerCase();
+            rootOptionLabels.forEach((label) => {
+              const name = (label.dataset.label || "").toLowerCase();
+              label.classList.toggle("hidden", q !== "" && !name.includes(q));
+            });
+          });
+        }
+
+        if (ffSearchInput) {
+          ffSearchInput.addEventListener("input", () => {
+            const q = ffSearchInput.value.trim().toLowerCase();
+            ffOptionLabels.forEach((label) => {
+              const name = (label.dataset.label || "").toLowerCase();
+              label.classList.toggle("hidden", q !== "" && !name.includes(q));
+            });
+          });
+        }
 
         if (startBtn) {
           startBtn.addEventListener("click", async () => {

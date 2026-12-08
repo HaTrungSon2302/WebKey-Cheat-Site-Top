@@ -10,6 +10,7 @@ import {
   timingSafeStringEqual,
   verifyPayload,
 } from "./crypto";
+import { GAME_BY_ID, normalizeGameId } from "./games";
 import { renderHiddenAdminPage } from "./hidden-admin-ui";
 import { createSiteTopLink } from "./sitetop";
 import {
@@ -54,22 +55,10 @@ interface SessionCookiePayload {
 
 interface ActiveKeyCookiePayload {
   key: string;
+  gameId?: GameKeyId;
   gameName?: string;
   createdAt: number;
   expiresAt: number;
-}
-
-const GAME_LABELS: Record<GameKeyId, string> = {
-  sophia: "SophiaCheat",
-  migul: "Key MiGul 1Day",
-  lq: "Key Liên Quân Chấp Tố",
-};
-
-function normalizeGameId(value: unknown): GameKeyId {
-  if (value === "sophia" || value === "migul" || value === "lq") {
-    return value;
-  }
-  return "sophia";
 }
 
 function getPositiveNumber(value: string | undefined, fallback: number): number {
@@ -117,6 +106,7 @@ async function readActiveKey(request: Request, secret: string): Promise<ActiveKe
 
   return {
     key: payload.key,
+    gameId: payload.gameId,
     gameName: payload.gameName,
     createdAt: payload.createdAt,
     expiresAt: payload.expiresAt,
@@ -331,7 +321,7 @@ export async function handleRequest(request: Request, env: AppEnv): Promise<Resp
         }
 
         const gameId = normalizeGameId(url.searchParams.get("game"));
-        const gameName = GAME_LABELS[gameId];
+        const gameName = GAME_BY_ID[gameId].label;
         const key = generateGameKeyByType(gameId);
         const now = Date.now();
         const stats = await getStats(statsStore);
@@ -341,6 +331,7 @@ export async function handleRequest(request: Request, env: AppEnv): Promise<Resp
           durationHours,
           activeKey: {
             key,
+            gameId,
             gameName,
             createdAt: now,
             expiresAt: now + Math.round(durationHours * 3600) * 1000,
@@ -695,13 +686,13 @@ export async function handleRequest(request: Request, env: AppEnv): Promise<Resp
         }
 
         const gameId = normalizeGameId(claimPayload.gameId);
-        const gameName = GAME_LABELS[gameId];
+        const gameName = GAME_BY_ID[gameId].label;
         const key = generateGameKeyByType(gameId);
         const durationSeconds = Math.round(durationHours * 3600);
         const expiresAt = now + durationSeconds * 1000;
 
         const keyCookieValue = await signPayload<ActiveKeyCookiePayload>(
-          { key, gameName, createdAt: now, expiresAt },
+          { key, gameId, gameName, createdAt: now, expiresAt },
           signingSecret,
         );
 

@@ -1,3 +1,7 @@
+import { GAME_BY_ID, type GameKeyId } from "./games";
+
+export type { GameKeyId };
+
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
 
@@ -87,8 +91,6 @@ export function generateSessionId(): string {
   return crypto.randomUUID();
 }
 
-export type GameKeyId = "sophia" | "migul" | "lq";
-
 const UPPER_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const LOWER_ALNUM = "abcdefghijklmnopqrstuvwxyz0123456789";
 
@@ -109,7 +111,11 @@ export function generateGameKeyByType(gameId: GameKeyId): string {
   if (gameId === "lq") {
     return `ChapTo-${randomString(LOWER_ALNUM, 12)}`;
   }
-  return randomString(UPPER_LETTERS, 10);
+  if (gameId === "migul") {
+    return randomString(UPPER_LETTERS, 10);
+  }
+  const prefix = GAME_BY_ID[gameId]?.keyPrefix || "KEY";
+  return `${prefix}-${randomString(KEY_ALPHABET, 12)}`;
 }
 
 export function generateGameKey(prefix = "KEY"): string {
